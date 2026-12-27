@@ -1,0 +1,43 @@
+# Workspace artifacts (audit outputs, cloned repos, CPG cache, Joern logs)
+/data/
+*.cpg.bin
+*.cpg.bin.*
+*.log
+
+# Compiled binaries (root binary, platform binaries, libraries, archives)
+/prajnaeye-wbs
+/prajnaeye-wbs.exe
+/bin/
+/dist/
+*.exe
+*.dll
+*.so
+*.dylib
+*.a
+*.o
+*.out
+*.test
+*.prof
+coverage.*
+
+# Go build/test caches
+/.cache/
+/vendor/
+
+# Test/coverage artifacts
+*.coverprofile
+*.cover
+
+# Environment / secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
