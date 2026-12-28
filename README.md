@@ -229,7 +229,37 @@ context 取消检查 → JSON Schema 参数校验 → 预算检查(总/单工具
 | `PRAJNAEYE_WBS_ADDR` | `serve` 监听地址 | `:8080` |
 | `PRAJNAEYE_WBS_LOG_LEVEL` | `debug` 时输出更详细日志 | info |
 
-### 3. 构建与常用 Make 目标
+### 3. 使用 Docker 运行 Joern Server（可选）
+
+如果不想在本机常驻 Joern 进程，可以用官方镜像启动 Joern CPGQL server，再让 prajnaeye-wbs 通过
+`PRAJNAEYE_WBS_JOERN_URL` / `PRAJNAEYE_WBS_JOERN_TOKEN` 复用它：
+
+```bash
+export JOERN_SERVER_AUTH_TOKEN=$(openssl rand -hex 32)
+docker run --rm -it -p 127.0.0.1:8080:8080 -e JOERN_SERVER_AUTH_TOKEN \
+  -v /tmp:/tmp -v $(pwd):/app:rw -w /app -t ghcr.io/joernio/joern:master \
+  joern --server --server-host 0.0.0.0 --server-allowed-host localhost
+```
+
+> 首次执行会出现 `Unable to find image 'ghcr.io/joernio/joern:master' locally` 并自动拉取镜像，属正常提示；
+> 等待 server 启动完成（该终端保持运行）。
+
+另开一个终端，把 prajnaeye-wbs 指向这个 server：
+
+```bash
+export PRAJNAEYE_WBS_JOERN_URL=http://127.0.0.1:8080
+export PRAJNAEYE_WBS_JOERN_TOKEN="$JOERN_SERVER_AUTH_TOKEN"   # 与上面 docker -e 的令牌一致
+export PRAJNAEYE_WBS_CACHE_DIR=/tmp/prajnaeye-wbs-cache       # 放到 /tmp 下，容器即可读到同一路径
+export PRAJNAEYE_WBS_JOERN_HOME=~/joern-cli                   # 本机仍需 joern-parse 构建 CPG
+```
+
+说明：
+- 外部 server 模式下，prajnaeye-wbs 仍用本机 `PRAJNAEYE_WBS_JOERN_HOME/bin/joern-parse` 构建 CPG（按仓库指纹缓存于 `PRAJNAEYE_WBS_CACHE_DIR`），再通过 `importCpg` 交给容器内的 server 执行查询。
+- 查询结果文件与 CPG 文件通过路径在宿主与容器间共享：命令里的 `-v /tmp:/tmp` 让两边 `/tmp` 同路径，所以上面把缓存目录设到 `/tmp/prajnaeye-wbs-cache`；prajnaeye-wbs 在外部 server 模式下会自动把查询临时文件放进系统临时目录（`/tmp/prajnaeye-wbs-joern`）。
+- 若要更换挂载方式，请保证相关路径在宿主与容器中一致（例如 `-v "$(pwd)":"$(pwd)"`），否则容器内 server 无法读写这些文件。
+- `-p 127.0.0.1:8080:8080` 仅绑定回环地址，避免把可执行任意代码的 CPGQL server 暴露到外部网络。
+
+### 4. 构建与常用 Make 目标
 
 ```bash
 make build             # 直接编译到本目录：./prajnaeye-wbs（默认目标，可通过 make VERSION=x.y.z build 注入版本号）
@@ -242,13 +272,13 @@ make clean             # 删除 ./prajnaeye-wbs；make clean-data 删除 ./data
 make help              # 列出全部目标
 ```
 
-### 4. 自检
+### 5. 自检
 
 ```bash
 go run ./cmd/prajnaeye-wbs doctor
 ```
 
-### 5. CLI 审计
+### 6. CLI 审计
 
 ```bash
 export PRAJNAEYE_WBS_LLM_BASE_URL="https://api.openai.com/v1"
@@ -263,7 +293,7 @@ go run ./cmd/prajnaeye-wbs audit --repo ./testdata/vulnapp --out report.json
 - 报告 JSON 输出到 stdout（或 `--out`），进度日志输出到 stderr。
 - 产物位于 `data/audits/<audit-id>/`：`audit.json`（状态/统计/最终回答）、`report.json`、`tool_calls.jsonl`（每次调用的参数摘要/耗时/缓存命中/错误）、`joern-server.log`。
 
-### 6. HTTP API（Gin）
+### 7. HTTP API（Gin）
 
 ```bash
 go run ./cmd/prajnaeye-wbs serve --addr :8080

@@ -54,6 +54,12 @@ func NewClient(opts ClientOptions) (*Client, error) {
 		opts.StartupTimeout = 120 * time.Second
 	}
 	tmpBase := opts.WorkDir
+	if opts.ServerURL != "" {
+		// An external (often containerized, e.g. docker `-v /tmp:/tmp`) Joern
+		// server must read/write query result files, so place them in the
+		// system temp dir: host and container then share the same path.
+		tmpBase = filepath.Join(os.TempDir(), "prajnaeye-wbs-joern")
+	}
 	if tmpBase == "" {
 		tmpBase = filepath.Join(opts.CacheDir, "tmp")
 	}
@@ -63,6 +69,10 @@ func NewClient(opts ClientOptions) (*Client, error) {
 	tmpDir, err := os.MkdirTemp(tmpBase, "joern-*")
 	if err != nil {
 		return nil, err
+	}
+	if opts.ServerURL != "" {
+		// Allow a differently-uid containerized server to write results here.
+		_ = os.Chmod(tmpDir, 0o777)
 	}
 	logPath := filepath.Join(opts.WorkDir, "joern-server.log")
 	if opts.WorkDir == "" {
